@@ -7,10 +7,11 @@ const world = { timestamp: { story_date: '2024-12-01', story_time: '10:00' }, sc
 const chat = [];
 const post = (name, user = false) => { chat.push({ name, is_user: user, is_system: false, mes: '…', horae_meta: { timestamp: { ...world.timestamp } } }); return chat.length - 1; };
 const handlers = {};
-const st = { styleAsked: [], styleAns: null, depth: null, ext: { brain: { auto: false } }, md: { brain: { circle: [] } }, toasts: [], inner: {}, hurt: {}, sleep: {}, stones: null, trig: {}, shelf: {}, asked: 0, fx: {}, kept: {}, wants: {}, steps: 0, core: [], faces: [], rel: {}, story: null, fill: [], deep: [], route: null, pins: {} };
+// md.integrity — чат загружен (таверна кладёт шапку с integrity в самом конце загрузки); chatId — какой чат открыт
+const st = { styleAsked: [], styleAns: null, depth: null, ext: { brain: { auto: false } }, md: { integrity: 'чат-проба', brain: { circle: [] } }, chatId: 'Свадьба', metaSaves: 0, toasts: [], inner: {}, hurt: {}, sleep: {}, stones: null, trig: {}, shelf: {}, asked: 0, fx: {}, kept: {}, wants: {}, steps: 0, core: [], faces: [], rel: {}, story: null, fill: [], deep: [], route: null, pins: {} };
 
 const api = {
-    ctx: () => ({ name1: 'Хеди Барлоу', extensionSettings: st.ext, chatMetadata: st.md, saveSettingsDebounced() {}, saveMetadataDebounced() {}, eventSource: { on() {} }, eventTypes: { CHAT_CHANGED: 'chat' } }),
+    ctx: () => ({ name1: 'Хеди Барлоу', extensionSettings: st.ext, chatMetadata: st.md, chat, getCurrentChatId: () => st.chatId, saveSettingsDebounced() {}, saveMetadataDebounced() { st.metaSaves++; }, eventSource: { on() {} }, eventTypes: { CHAT_CHANGED: 'chat' } }),
     esc: (v) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
     canonName: (n) => String(n || '').trim(),
     sameName: (a, b) => !!a && !!b && first(a) === first(b),
@@ -2310,4 +2311,68 @@ test('0.17: песочница — двое играют сцену без иг�
     assert.equal(st.md.brain.sand, null);
     assert.match(st.shelf.tracker.html(), /▶ Начать сцену/);
     st.route = null;
+});
+
+// ───────────── 0.17.1: чат грузится ─────────────
+// Открывая чат, таверна стирает посты и шапку, грузит файл и только в самом конце кладёт шапку (в ней integrity).
+// 26.11: мозг через 12 с после старта клал готовую расстановку прямо в это окно — сохранение уходило пустым,
+// защита сервера его отклоняла, а на экране вылезала «Group Chat could not be saved».
+
+test('0.17.1: пока чат грузится (в шапке ещё нет integrity), мозг ничего не кладёт и не сохраняет; загрузился — всё как было', async () => {
+    const keep = st.md, realFetch = globalThis.fetch;
+    const ready = { v: 7, name: 'проба', at: '2024-01-01', sets: [{ id: 'main', era: 'now',
+        people: [{ name: 'Баки Барнс', attach: 'guard', reject: 1.6, booze: 4, why: 'сторожит' }, { name: 'Наташа Романофф', attach: 'serve', reject: 1.2, booze: 3, why: 'служит' }],
+        pairs: [{ a: 'Хеди Барлоу', b: 'Баки Барнс', trope: 'hybrid', rom: 'yes', own: 'none', why: 'равные' }] }] };
+    globalThis.fetch = async (u) => (/cast\.json$/.test(String(u)) ? { ok: true, json: async () => JSON.parse(JSON.stringify(ready)) } : { ok: false });
+    delete globalThis.SacredTimeline;
+    await eraWait();
+    mechSet('style', true);
+    await brain.cast(true);
+    const saves = st.metaSaves, toasts = st.toasts.length, asked = st.asked;
+    st.md = {};                                                   // таверна стёрла шапку и грузит файл
+    await brain.ensure();
+    assert.deepEqual(st.md, {}, 'в пустую шапку ничего не легло');
+    assert.equal(st.metaSaves, saves, 'сохранения не было — пустой чат на сервер не уходит');
+    assert.equal(st.toasts.length, toasts, '«Готовая расстановка на месте» не вылезает');
+    assert.equal(st.asked, asked, 'к ИИ не ходил');
+    change({ bin: 'me', k: 'booze' }, '2');                       // любое сохранение мозга в это окно — тоже нет
+    assert.equal(st.metaSaves, saves, 'правка в окне загрузки не сохраняется');
+    st.md = { integrity: 'чат-проба-2' };                         // загрузка кончилась: шапка из файла, мозга в ней не было
+    await brain.ensure();
+    assert.equal(st.md.brain?.castFrom, 'ready:main@7', 'загрузился — готовая расстановка легла');
+    assert.ok(st.metaSaves > saves, 'и сохранилась');
+    assert.ok(st.toasts.slice(toasts).some(t => /Готовая расстановка на месте/.test(t[1])));
+    st.md = keep;
+    globalThis.fetch = realFetch;
+});
+
+test('0.17.1: ответ ИИ пришёл, а чат уже другой — расстановку туда не кладёт и говорит об этом словами', async () => {
+    const keep = st.md;
+    st.chatId = 'А';
+    st.md = { integrity: 'чат-А', brain: { circle: [], pairs: [] } };
+    st.depth = { pairs: [{ a: 'Хеди Барлоу', b: 'Баки Барнс', trope: 'hybrid', rom: 'yes', own: 'none', why: 'равные' }] };
+    st.route = () => { st.chatId = 'Б'; st.md = { integrity: 'чат-Б' }; return null; };     // пока ИИ думает — она ушла в чат Б
+    const toasts = st.toasts.length;
+    await click({ bact: 'bonds-fill', who: B });
+    assert.deepEqual(st.md, { integrity: 'чат-Б' }, 'в чат Б расстановка чата А не легла');
+    const said = st.toasts.slice(toasts).map(t => t[1]).join(' | ');
+    assert.match(said, /чат сменился/);
+    assert.ok(!/ИИ не нашёл/.test(said), 'без ложного «ИИ не нашёл, что расставить»');
+    st.route = null; st.depth = null; st.chatId = 'Свадьба'; st.md = keep;
+});
+
+test('0.17.1: темперамент — ответ пришёл в другой чат: не кладёт и не хвалится «собраны»', async () => {
+    const keep = st.md;
+    st.chatId = 'А';
+    st.md = { integrity: 'чат-А', brain: { circle: [] } };
+    const before = JSON.stringify(st.ext.brain.prof);
+    st.route = () => { st.chatId = 'Б'; st.md = { integrity: 'чат-Б' }; return null; };
+    const toasts = st.toasts.length;
+    await click({ bact: 'collect', who: N });
+    assert.equal(JSON.stringify(st.ext.brain.prof), before, 'темперамент не тронут');
+    assert.deepEqual(st.md, { integrity: 'чат-Б' });
+    const said = st.toasts.slice(toasts).map(t => t[1]).join(' | ');
+    assert.match(said, /чат сменился/);
+    assert.ok(!/собраны/.test(said), 'без ложного «собраны»');
+    st.route = null; st.chatId = 'Свадьба'; st.md = keep;
 });

@@ -15,7 +15,7 @@ import { STYLES, STYLE_IDS, styleId, styleLine, STYLE_EASE, STYLE_OBJECT, status
 import { STAGE_NAME, stageOf, tolOf, drink, sober, boozeNow, DRUNK, HUNG, SEEN, SEEN_HUNG, playerTips } from './core/booze.js';
 import { KINDS, KIND_NAME as CHEM_NAME, KIND_ICON as CHEM_ICON, STAGE as CHEM_STAGE, AFTER as CHEM_AFTER, stageOf as chemStage, chemTol, take, wear, chemStages, chemNow, chemLines, seenLines, chemTips } from './core/chem.js';
 
-const VERSION = '0.17.0';
+const VERSION = '0.17.1';
 const ID = 'brain';
 const TITLE = '🧠 Мозг';
 const NARR = /рассказчик|narrator|мастер|game ?master|(^|[^a-z])gm([^a-z]|$)|мнемозина/i;
@@ -102,7 +102,27 @@ function M() {
     if (!m.who || typeof m.who !== 'object') m.who = {};
     return m;
 }
-const saveM = () => { try { ctx().saveMetadataDebounced?.(); } catch { /* */ } };
+/**
+ * Чат загружен — можно писать в шапку и сохранять. Открывая чат, таверна стирает посты и шапку, грузит файл, рисует
+ * посты и только в самом конце кладёт шапку из файла; в ней всегда есть integrity (нет в файле — таверна ставит свою).
+ * Пока integrity нет, чат ещё грузится: записанное в шапку пропадёт, а сохранение уйдёт на сервер пустым или без шапки —
+ * защита сервера его отклонит, а на экране вылезет «Group Chat could not be saved» (26.11: так было на каждом входе —
+ * мозг клал готовую расстановку через 12 с после старта, а чат на 37 МБ к этому времени ещё грузился).
+ */
+function chatReady() {
+    const md = safe(() => ctx().chatMetadata, null);
+    return !!(md && typeof md === 'object' && md.integrity);
+}
+/** Какой чат открыт сейчас (пусто, если таверна не говорит). */
+const chatNow = () => String(safe(() => ctx().getCurrentChatId?.(), '') ?? '');
+/** Ответ ИИ пришёл, а чат уже другой или ещё грузится — в него ничего не кладём; такая попытка не считается. */
+function stayed(here) {
+    if (chatReady() && chatNow() === here) return;
+    const e = new Error('пока ИИ думал, чат сменился — ответ в другой чат не кладу');
+    e.moved = true;
+    throw e;
+}
+const saveM = () => { if (!chatReady()) return; try { ctx().saveMetadataDebounced?.(); } catch { /* */ } };
 
 /**
  * Чат — в прошлом истории: эпоха ядра «Священный таймлайн» закрыта (у неё есть конец). Там отношения ещё только
@@ -1405,12 +1425,14 @@ function applyDepth(x, j) {
 }
 /** Дособрать только новое (способ привязываться, стержень, алкоголь) — у тех, чей темперамент собран раньше. Остального не трогает. */
 async function topUp(who) {
+    const here = chatNow();
     const name = A.canonName(who);
     const usr = [await sourcesOf(name), noteLine()].filter(Boolean).join('\n\n');
     const whole = safe(() => !!A.story?.ready(), false);
     const check = { check: (x) => !!x && typeof x === 'object' && (!!x.spine || !!x.attach), what: 'Стержень' };
     const msgs = [{ role: 'system', content: DEPTH_SYS + (whole ? '\nТебе дан «Свод всей истории»: он важнее общих слов карточки — стержень и манеру бери из того, что он на деле делал и говорил.' : '') }, { role: 'user', content: usr }];
     const j = whole && A.askFillJson ? await A.askFillJson(msgs, 1800, check, { who: name, max: 14000 }) : await askSmart(msgs, 1000, check);
+    stayed(here);     // темперамент хранится по эпохе чата: в чат другой эпохи собранное для этой не кладём
     editTemper(name, (x) => applyDepth(x, j));
     return temperOf(name);
 }
@@ -1574,10 +1596,12 @@ const styleNow = (t) => {
  * → { changed, kept, words }: способ сменился / подтверждён / сколько слов под лекарствами добавлено.
  */
 async function styleCheck(who) {
+    const here = chatNow();
     const name = A.canonName(who);
     const t0 = temperOf(name);
     const usr = [styleNow(t0), await sourcesOf(name, { cardMax: 9000, loreMax: 16000 }), noteLine()].filter(Boolean).join('\n\n');
     const j = await askSmart([{ role: 'system', content: STYLE_SYS() }, { role: 'user', content: usr }], 700, { check: (x) => !!x && typeof x === 'object' && ('attach' in x || 'sed' in x), what: 'Способ привязываться' });
+    stayed(here);
     const out = { changed: false, kept: false, words: 0 };
     editTemper(name, (x) => {
         const id = styleId(j?.attach), proof = str(j?.proof, 160);
@@ -1742,6 +1766,7 @@ function castHtml() {
  * Вписанное руками не трогает. force — переставить и то, что ИИ решал раньше (кнопка); без него — только пустое.
  */
 async function fillCast({ force = false } = {}) {
+    const here = chatNow();
     const U = user();
     const cast = [U, ...mains()].filter(Boolean).slice(0, 9);
     if (cast.length < 2) throw new Error('в этом чате некого связывать');
@@ -1775,6 +1800,7 @@ async function fillCast({ force = false } = {}) {
             }
         } catch (e) { console.warn('[Мозг] перепроверка «намертво» не прошла — оставляю как есть', e); }
     }
+    stayed(here);     // пока ИИ расставлял, она могла уйти в другой чат — туда расстановку этого не кладём
     const done = castApply(rows, j.people, cast, { force });
     const m = M();
     m.bondsAt = Date.now();
@@ -1798,6 +1824,7 @@ function castDone(r) {
 }
 
 async function collect(who) {
+    const here = chatNow();
     const name = A.canonName(who);
     const usr = [await sourcesOf(name), noteLine()].filter(Boolean).join('\n\n');
     // есть свод всей истории (Life 0.59) — он идёт в запрос, а считает умная модель: кассеты и больные места берутся
@@ -1806,6 +1833,7 @@ async function collect(who) {
     const check = { check: (x) => !!x && typeof x === 'object' && (!!x.cass || !!x.base), what: 'Темперамент' };
     const msgs = [{ role: 'system', content: COLLECT_SYS + DEPTH_RULE + (whole ? STORY_RULE : '') }, { role: 'user', content: usr }];
     const j = whole && A.askFillJson ? await A.askFillJson(msgs, 8000, check, { who: name, max: 18000 }) : await askSmart(msgs, 4200, check);
+    stayed(here);
     const old = temperOf(name);
     const t = editTemper(name, (x) => {
         for (const a of P.AXES) x.base[a] = Math.round(P.clamp(j.base?.[a] ?? x.base[a], -30, 30));
@@ -1858,8 +1886,9 @@ function backfill(who) {
  * её сами. Запросов к модели нет, поэтому работает и при выключенном автосборе; поверх расстановки ИИ не ложится.
  */
 async function readyAuto() {
-    if (!mech('style')) return false;
+    if (!mech('style') || !chatReady()) return false;
     const file = await readyFile();
+    if (!chatReady()) return false;            // пока читали файл, она ушла в другой чат — тот ещё грузится
     const set = readySet(file);
     if (!set || !list().length) return false;
     const m = M();
@@ -1875,9 +1904,13 @@ async function readyAuto() {
 let ensuring = false;
 /** Фоном, когда открыт чат: у главных без темперамента — собрать по одному (раз в шесть часов на попытку). */
 async function ensure() {
+    // чат ещё грузится — не трогаем: в конце загрузки таверна пришлёт CHAT_CHANGED, и мозг придёт снова (через 9 с)
+    if (!chatReady()) return;
+    const here = chatNow();
     // круг «своих» и способы привязываться по умолчанию — без запросов к модели, поэтому и при выключенном автосборе
     if (on()) safe(() => syncPins());
     if (on()) await readyAuto();
+    if (!chatReady() || chatNow() !== here) return;
     if (ensuring || !on() || cfg().auto === false || !A.askJson) return;
     ensuring = true;
     try {
@@ -1895,10 +1928,14 @@ async function ensure() {
                     const text = castDone(r);
                     if (text) A.toast('success', `${text} Посмотреть и поправить — Сцена → ${TITLE} → «К кому как».`, TITLE, { timeOut: 7000 });
                     refresh();
-                } catch (e) { console.warn('[Мозг] расстановка', e); }
+                } catch (e) {
+                    if (e?.moved) return;      // чат сменился — новый CHAT_CHANGED позовёт мозг уже в том чате
+                    console.warn('[Мозг] расстановка', e);
+                }
             }
         }
         for (const who of list()) {
+            if (!chatReady() || chatNow() !== here) return;
             const k = keyOf(who);
             const c = cfg();
             const whole = safe(() => !!A.story?.ready(), false);
@@ -1915,7 +1952,10 @@ async function ensure() {
                         A.toast('success', `${esc(short(who))}: дособраны стержень, способ привязываться и кассеты «под градусом» и «с похмелья». Посмотреть и поправить — Сцена → ${TITLE}.`, TITLE, { timeOut: 6000, escapeHtml: false });
                         safe(() => A.updatePrompt());
                         refresh();
-                    } catch (e) { console.warn(`[Мозг] стержень ${who}`, e); }
+                    } catch (e) {
+                        if (e?.moved) { delete c.tried[`${k}:d`]; saveCfg(); return; }    // не попытка: в своём чате дособерёт
+                        console.warn(`[Мозг] стержень ${who}`, e);
+                    }
                 }
                 continue;
             }
@@ -1927,7 +1967,10 @@ async function ensure() {
                 A.toast('success', `${esc(short(who))}: темперамент и кассеты собраны ${temperOf(who).story ? 'по всей истории, карточке и лорбуку' : 'по карточке и лорбуку'}. Посмотреть и поправить — Сцена → ${TITLE}.`, TITLE, { timeOut: 6000, escapeHtml: false });
                 safe(() => A.updatePrompt());
                 refresh();
-            } catch (e) { console.warn(`[Мозг] темперамент ${who}`, e); }
+            } catch (e) {
+                if (e?.moved) { delete c.tried[k]; saveCfg(); return; }
+                console.warn(`[Мозг] темперамент ${who}`, e);
+            }
         }
     } finally { ensuring = false; }
 }
@@ -2357,8 +2400,9 @@ async function onClick(ev) {
             let r = null;
             const run = async () => { r = await fillCast({ force: true }); };
             if (A.withBusy) await A.withBusy(el, run, 'Читаю…'); else await run();
+            // не вышло — о причине уже сказал withBusy; «ИИ не нашёл» здесь было бы неправдой
             const text = r ? castDone(r) : '';
-            A.toast(text ? 'success' : 'info', text ? `${text}${r.cutOwn ? ` Перепроверка сняла «намертво»: ${r.cutOwn}.` : ''}` : 'ИИ не нашёл, что расставить: вписанное тобой осталось как было.', TITLE, { timeOut: 6000 });
+            if (r) A.toast(text ? 'success' : 'info', text ? `${text}${r.cutOwn ? ` Перепроверка сняла «намертво»: ${r.cutOwn}.` : ''}` : 'ИИ не нашёл, что расставить: вписанное тобой осталось как было.', TITLE, { timeOut: 6000 });
         }
         if (act === 'sand-start') { sandStart(); openSet.add('sand'); }
         if (act === 'sand-turn' || act === 'sand-turn3') {
@@ -2383,10 +2427,13 @@ async function onClick(ev) {
         if (act === 'unmark') manual(who, { act: 'unmark', id: el.dataset.id });
         if (act === 'unbrk') { cancelBreak(who); return; }
         if (act === 'collect') {
-            const run = async () => { await collect(who); };
+            let ok = false;
+            const run = async () => { await collect(who); ok = true; };
             if (A.withBusy) await A.withBusy(el, run, 'Читаю…'); else await run();
-            A.toast('success', `${esc(short(who))}: темперамент и кассеты собраны.`, TITLE, { timeOut: 2500 });
-            safe(() => A.updatePrompt());
+            if (ok) {
+                A.toast('success', `${esc(short(who))}: темперамент и кассеты собраны.`, TITLE, { timeOut: 2500 });
+                safe(() => A.updatePrompt());
+            }
         }
     } catch (e) {
         console.warn('[Мозг]', e);
