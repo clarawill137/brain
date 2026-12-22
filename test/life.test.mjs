@@ -2383,3 +2383,51 @@ test('0.17.1: темперамент — ответ пришёл в другой
     assert.ok(!/собраны/.test(said), 'без ложного «собраны»');
     st.route = null; st.chatId = 'Свадьба'; st.md = keep;
 });
+
+// ───────────── 0.18.1: лицо и нутро — разные числа ─────────────
+test('0.18.1: чувствительность и выдержка из готовой расстановки: ложатся сами, пересбор их не сбивает, руками — важнее', async () => {
+    const keep = st.md, realFetch = globalThis.fetch;
+    const was = JSON.stringify(st.ext.brain.prof);
+    const ready = { v: 1, name: 'проба', at: '2024-01-01', sets: [{ id: 'main', era: 'now', people: [
+        { name: 'Баки Барнс', attach: 'guard', reject: 1.6, booze: 4, react: 1.4, grit: 1.5, why: 'лицо молчит, внутри — нет' },
+        { name: 'Наташа Романофф', attach: 'armor', reject: 1.4, booze: 1.3, react: 9, why: 'на длину руки' }], pairs: [] }] };
+    globalThis.fetch = async (u) => (/cast\.json$/.test(String(u)) ? { ok: true, json: async () => JSON.parse(JSON.stringify(ready)) } : { ok: false });
+    delete globalThis.SacredTimeline;
+    await eraWait();
+    mechSet('style', true);
+    st.ext.brain.auto = false;
+    Object.assign(st.ext.brain.prof[B], { react: 0.9, grit: 1.1, src: 'lore', styleBy: '' });
+    Object.assign(st.ext.brain.prof[N], { react: 1.1, grit: 1.3, src: 'lore', styleBy: 'hand' });
+    st.md = { integrity: 'чат-проба-3' };
+    await brain.cast(true);
+    await brain.ensure();
+    assert.equal(st.md.brain.castFrom, 'ready:main@1');
+    const p = (n) => st.ext.brain.prof[n];
+    assert.deepEqual([p(B).react, p(B).grit], [1.4, 1.5], 'лёг готовый: внутри — оголённый нерв, лицо держит');
+    assert.deepEqual([p(N).react, p(N).grit], [1.4, 1.3], 'больше потолка не бывает; чего в файле нет — не трогает; способ вписан руками, а числа — нет');
+    assert.equal(p(N).attach === 'armor', false, 'способ, вписанный руками, на месте');
+    // пересобрала темперамент моделью: та по «сдержанному» ставит 0.9 — остаётся число из файла, остальное новое
+    await click({ bact: 'collect', who: B });
+    assert.deepEqual([p(B).react, p(B).grit, p(B).src], [1.4, 1.5, 'lore']);
+    const sys = st.deep.concat(st.fill).map(x => x.messages?.[0]?.content || '').filter(t => /ТЕМПЕРАМЕНТ/.test(t)).pop() || '';
+    assert.match(sys, /Суди не по лицу/, 'и просит модель не путать лицо с чувством');
+    // двигала ползунок сама — новая версия файла её число не трогает
+    change({ bin: 't', k: 'react', who: B }, '1.1');
+    assert.deepEqual([p(B).react, p(B).src], [1.1, 'hand']);
+    ready.v = 2;
+    await brain.cast(true);
+    await brain.ensure();
+    assert.equal(st.md.brain.castFrom, 'ready:main@2');
+    assert.equal(p(B).react, 1.1);
+    st.md = keep;
+    globalThis.fetch = realFetch;
+    for (const k of Object.keys(st.ext.brain.prof)) delete st.ext.brain.prof[k];
+    Object.assign(st.ext.brain.prof, JSON.parse(was));
+    await brain.cast(true);
+});
+
+test('0.18.1: «сторож» молчит о чувствах вслух, а не вообще', async () => {
+    const { STYLES } = await import('../core/attach.js');
+    for (const k of ['how', 'kind', 'near']) assert.ok(!/(?<!вслух )о чувствах молчит|(?<!вслух )молчит о чувствах/.test(STYLES.guard[k]), STYLES.guard[k]);
+    assert.match(STYLES.guard.near, /говорит меньше, чем носит в себе/);
+});
