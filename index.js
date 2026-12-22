@@ -15,7 +15,8 @@ import { STYLES, STYLE_IDS, styleId, styleLine, STYLE_EASE, STYLE_OBJECT, status
 import { STAGE_NAME, stageOf, tolOf, drink, sober, boozeNow, DRUNK, HUNG, SEEN, SEEN_HUNG, playerTips } from './core/booze.js';
 import { KINDS, KIND_NAME as CHEM_NAME, KIND_ICON as CHEM_ICON, STAGE as CHEM_STAGE, AFTER as CHEM_AFTER, stageOf as chemStage, chemTol, take, wear, chemStages, chemNow, chemLines, seenLines, chemTips } from './core/chem.js';
 
-const VERSION = '0.17.1';
+const VERSION = '0.17.2';
+const POST_MAX = 20000, POST_TOP = 30000;   // сколько знаков её поста видит Летописец: обычно и самое большее
 const ID = 'brain';
 const TITLE = '🧠 Мозг';
 const NARR = /рассказчик|narrator|мастер|game ?master|(^|[^a-z])gm([^a-z]|$)|мнемозина/i;
@@ -783,8 +784,10 @@ function playerPost(i) {
         if (m.meSeen && m.meSeen.u === j && m.meSeen.i !== at) return '';
         m.meSeen = { u: j, i: at };
         const text = String(safe(() => (A.plainText ? A.plainText(x.mes) : x.mes), x.mes) || '').replace(/\s+\n/g, '\n').trim();
-        const max = Math.round(P.clamp(cfg().postChars ?? 6000, 700, 20000));
-        return text.length > 700 ? text.slice(0, max) : '';
+        // 0.17.2: её посты — по 10–16 тысяч знаков, а уходили первые 6000: терялось как раз то, что в конце. Не влезло — начало и длинный конец
+        const max = Math.round(P.clamp(cfg().postChars ?? POST_MAX, 700, POST_TOP));
+        const head = Math.round(max * 0.3);
+        return text.length <= 700 ? '' : text.length <= max ? text : `${text.slice(0, head).trimEnd()}\n[…]\n${text.slice(-(max - head)).trimStart()}`;
     }
     return '';
 }
@@ -2295,7 +2298,7 @@ function bodyHtml() {
             ${sw('brk', 'Срывы: когда накопилось и держать нечем')}
             ${sw('aura', 'Ауры в Сцене')}
             ${sw('auto', 'Сам собирать темперамент и расставлять связи — ИИ, по карточкам, лорбукам и своду')}
-            <div class="brn-rng"><label>Сколько твоего поста видит Летописец<b data-out>${Math.round(P.clamp(c.postChars ?? 6000, 700, 20000))}</b></label><input type="range" min="700" max="20000" step="100" value="${Math.round(P.clamp(c.postChars ?? 6000, 700, 20000))}" data-bin="me" data-k="post"><small>Знаков. Сам Life показывает Летописцу только первые 700 — мозг досылает пост целиком, чтобы не терялось то, что ты написала в конце.</small></div>
+            <div class="brn-rng"><label>Сколько твоего поста видит Летописец<b data-out>${Math.round(P.clamp(c.postChars ?? POST_MAX, 700, POST_TOP))}</b></label><input type="range" min="700" max="${POST_TOP}" step="100" value="${Math.round(P.clamp(c.postChars ?? POST_MAX, 700, POST_TOP))}" data-bin="me" data-k="post"><small>Знаков. Сам Life показывает Летописцу только конец прошлого поста — мозг досылает твой целиком. Если пост длиннее — его начало и длинный конец.</small></div>
             ${mech('booze') && user() ? `<div class="brn-rng"><label>Как алкоголь берёт ${esc(short(user()))}<b data-out>${meTol()}</b></label><input type="range" min="0.4" max="6" step="0.1" value="${meTol()}" data-bin="me" data-k="booze"><small>Твоего персонажа мозг не ведёт — только считает выпитое: стадию и похмелье. 0.6 — с бокала, 1 — как всех, 4 и выше — почти не берёт. ${M().meTolBy === 'ai' ? 'Сейчас — как решил ИИ при расстановке; сдвинешь — останется по-твоему.' : M().meTolBy === 'hand' ? '✋ Выставлено руками — ИИ не тронет.' : 'ИИ выставит при расстановке по истории; сдвинешь — останется по-твоему.'}</small></div><div class="lf-chips wrap">${meNow()?.stage ? '' : '<button class="lf-chip" data-bact="me-drink">🥃 налить</button>'}${mech('chem') ? KINDS.map(k => `<button class="lf-chip" data-bact="me-take" data-k="${k}">${CHEM_ICON[k]} ${CHEM_NAME[k]}</button>`).join('') : ''}</div><div class="lf-hint">Дать руками — если Летописец пропустил выпитое или принятое в посте.</div>` : ''}
             <div class="lf-field"><label>Что ИИ должен знать, когда расставляет <small>(необязательно)</small></label><textarea rows="4" data-bin="note" data-k="aiNote" placeholder="То, чего нет в карточках и лорбуках, или что важнее их: кто кому кто, по какому сценарию живёт пара, кого почти не берёт алкоголь.">${esc(str(c.aiNote, 1500))}</textarea></div>
             <div class="lf-hint">Уходит ИИ вместе с карточками и лорбуками — при расстановке по истории и при сборе темперамента. ${esc(smartLine())}</div>
@@ -2473,7 +2476,7 @@ function onChange(ev) {
     const k = el.dataset.k || '';
     try {
         if (kind === 'g') { cfg()[k] = !!el.checked; saveCfg(); }
-        if (kind === 'me' && k === 'post') { cfg().postChars = Math.round(P.clamp(el.value, 700, 20000)); saveCfg(); }
+        if (kind === 'me' && k === 'post') { cfg().postChars = Math.round(P.clamp(el.value, 700, POST_TOP)); saveCfg(); }
         if (kind === 'me' && k === 'booze') { const v = P.clamp(el.value, 0.4, 6); cfg().meBooze = v; saveCfg(); Object.assign(M(), { meTol: v, meTolBy: 'hand' }); saveM(); safe(() => A.updatePrompt()); }
         if (kind === 'note' && k === 'aiNote') { cfg().aiNote = str(String(el.value || ''), 1500); saveCfg(); }
         if (kind === 'm' && MECH.some(x => x[0] === k)) { cfg().mech[k] = !!el.checked; saveCfg(); }

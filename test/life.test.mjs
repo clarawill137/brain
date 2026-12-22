@@ -1373,8 +1373,8 @@ test('0.9: Летописцу — пост игрока целиком, и то�
     change({ bin: 'me', k: 'post' }, '800');
     userPost(`${'Она долго молчала. '.repeat(60)}А потом допила бутылку до дна.`);
     const cut = mod.chron(post(B)).input;
-    assert.match(cut, /Пост игрока целиком/);
-    assert.ok(!/допила бутылку/.test(cut));
+    assert.match(cut, /Пост игрока целиком[\s\S]*Она долго молчала[\s\S]*\[…\][\s\S]*допила бутылку/);   // 0.17.2: не влез — начало и длинный конец
+    assert.ok(cut.split('Она долго молчала').length < 50);
     change({ bin: 'me', k: 'post' }, '6000');
     assert.match(st.shelf.tracker.html(), /Сколько твоего поста видит Летописец/);
 });
