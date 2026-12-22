@@ -15,7 +15,7 @@ import { STYLES, STYLE_IDS, styleId, styleLine, STYLE_EASE, STYLE_OBJECT, status
 import { STAGE_NAME, stageOf, tolOf, drink, sober, boozeNow, DRUNK, HUNG, SEEN, SEEN_HUNG, playerTips } from './core/booze.js';
 import { KINDS, KIND_NAME as CHEM_NAME, KIND_ICON as CHEM_ICON, STAGE as CHEM_STAGE, AFTER as CHEM_AFTER, stageOf as chemStage, chemTol, take, wear, chemStages, chemNow, chemLines, seenLines, chemTips } from './core/chem.js';
 
-const VERSION = '0.17.2';
+const VERSION = '0.18.0';
 const POST_MAX = 20000, POST_TOP = 30000;   // сколько знаков её поста видит Летописец: обычно и самое большее
 const ID = 'brain';
 const TITLE = '🧠 Мозг';
@@ -1295,14 +1295,17 @@ function note(who) {
     const sunk = neg ? s.mood[MAIN_AX[dom.id]] : 0;
     if (neg && sunk <= -16) tail = ' Это уже не вспышка, а настроение: от одной хорошей фразы не отпустит — теплеет постепенно, за несколько шагов.';
     else if (neg && sunk > -6) tail = ' Это вспышка: если не подливать, скоро отпустит.';
-    if (plain && bits.length && !will) return `[${W} — постоянное, не событие (держи в поведении и мелочах, вслух не называя): ${bits.join('; ')}.]`;
-    return `[${W} — что внутри сейчас (считает Life по событиям истории; играй в поведении и теле, не называя и без цифр): ${bits.join('; ') || 'ровно'}.${fresh ? ` Из-за чего: ${fresh}.` : ''}${tail}${will ? ` Запас сил: ${will}.` : ''}]`;
+    if (plain && bits.length && !will) return `[${W} — постоянное, не событие (видно в мыслях, поведении и мелочах; само название не пиши): ${bits.join('; ')}.]`;
+    return `[${W} — что внутри сейчас: ${bits.join('; ') || 'ровно'}.${fresh ? ` Из-за чего: ${fresh}.` : ''}${tail}${will ? ` Запас сил: ${will}.` : ''}]`;
 }
 
 function prompt(type) {
     if (!on() || type === 'quiet' || type === 'impersonate') return '';
     const here = present();
-    return [...list().filter(n => inScene(n, here)).map(n => safe(() => note(n), '')), safe(() => meLine(here), '')].filter(Boolean).join('\n');
+    const notes = list().filter(n => inScene(n, here)).map(n => safe(() => note(n), '')).filter(Boolean);
+    // 0.18: правило — один раз на всех. Было «играй в поведении и теле, не называя» — и модель прятала чувство совсем
+    const rule = notes.some(t => /что внутри сейчас/.test(t)) ? '[Что внутри у людей сцены, считает Life по событиям истории. Это погода на весь ответ: она идёт в мысли, в тело и в то, что человек замечает, — разворачивай, а не обозначай; ярлыков и цифр не пиши, пиши сами мысли. «Прячет», «тише», «молчит» — о том, что видно снаружи.]' : '';
+    return [rule, ...notes, safe(() => meLine(here), '')].filter(Boolean).join('\n');
 }
 
 // ───────────── что мозг отдаёт соседям Life ─────────────
@@ -2589,6 +2592,22 @@ globalThis.LifeBrain = {
     /** Состояние во «Внутри» ведёт мозг — Life не шлёт вторую заметку о нём. */
     owns: (who) => safe(() => on() && cfg().drive !== false && mine(who), false),
     list: () => safe(() => (on() ? list() : []), []),
+    /** 0.18 — для «Нутра» Life: главное чувство словами и из-за чего оно (последний заказ перед ответом).
+     *  { id, step, name, second, why, deep, recall, jeal, strain, brk, hang } или null. */
+    feel: (who) => safe(() => {
+        if (!on() || !mine(who)) return null;
+        const { s, dom } = view(who);
+        const at = A.chatArr().length - 1;
+        const neg = NEG.includes(dom.id);
+        return {
+            id: dom.id || '', step: dom.id ? dom.step : 0, name: dom.id ? domLabel(dom) : '',
+            second: dom.second ? EMO_NAME[dom.second][Math.max(1, P.stepOf(dom.second, dom.all[dom.second])) - 1] : '',
+            why: (dom.id || s.hang) && s.why && at - num(s.why.mes) <= 6 && (!dom.id || s.why.neg === neg) ? String(s.why.t || '') : '',
+            deep: !!(neg && s.mood[MAIN_AX[dom.id]] <= -16),
+            recall: s.recall && at - num(s.recall.at) <= 1 ? String(s.recall.t || '') : '',
+            jeal: Math.round(num(s.jeal)), strain: Math.round(num(s.strain)), brk: !!s.brk, hang: !!s.hang,
+        };
+    }, null),
     /** { E: оси, emo: { id, step, lvl, name }, will, strain, mask, leak, brk, hang, drunk: стадия 0…4, hung: похмелье 0…2, chem: { sed, pain, stim } — стадии 0…3 или null, comedown — откаты 0…2 или null, attach: способ привязываться, spine: стержень, dr: потребности, combo: [id], jeal, role, wit, dear: { to, L, blur, haven, fuse, dread, trope } } или null */
     view: (who) => safe(() => {
         if (!on() || !mine(who)) return null;

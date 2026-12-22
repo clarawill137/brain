@@ -108,6 +108,13 @@ test('удар по самооценке → стыд, заметка с при�
     assert.equal(st.inner['баки'].src, 'brain');
     assert.equal(brain.owns('Баки Барнс'), true);
     assert.equal(brain.view('Баки Барнс').emo.id, 'shame');
+    // 0.18: для «Нутра» — чувство словами и из-за чего; правило заметки — одно на всех и не гасит чувство
+    const f = brain.feel('Баки Барнс');
+    assert.equal(f.id, 'shame');
+    assert.ok(f.step >= 1 && f.name && /Старков/.test(f.why), JSON.stringify(f));
+    assert.equal(brain.feel('Кто-то чужой'), null);
+    assert.match(p, /^\[Что внутри у людей сцены[^\n]*разворачивай, а не обозначай/);
+    assert.ok(!/не называя/.test(p), 'не просим прятать');
     assert.equal(mod.prompt('quiet'), '');
 });
 
@@ -1012,7 +1019,7 @@ test('0.8: как привязывается — у каждого свои сл
     await fresh(9100);
     const rows = three();
     assert.equal(count(rows, /привязанность выражает охраной и делом/), 1, rows.join('\n'));
-    assert.equal(count(rows, /Баки — постоянное, не событие \(держи в поведении/), 1, 'в остальные два ответа модели ничего не уходит');
+    assert.equal(count(rows, /Баки — постоянное, не событие \(видно в мыслях, поведении/), 1, 'в остальные два ответа модели ничего не уходит');
     assert.equal(count(rows, /что внутри сейчас/), 0);
     mechSet('style', false);
     assert.equal(count(three(), /охраной и делом/), 0);
