@@ -15,7 +15,7 @@ import { STYLES, STYLE_IDS, styleId, styleLine, STYLE_EASE, STYLE_OBJECT, status
 import { STAGE_NAME, stageOf, tolOf, drink, sober, boozeNow, DRUNK, HUNG, SEEN, SEEN_HUNG, playerTips } from './core/booze.js';
 import { KINDS, KIND_NAME as CHEM_NAME, KIND_ICON as CHEM_ICON, STAGE as CHEM_STAGE, AFTER as CHEM_AFTER, stageOf as chemStage, chemTol, take, wear, chemStages, chemNow, chemLines, seenLines, chemTips } from './core/chem.js';
 
-const VERSION = '0.18.1';
+const VERSION = '0.18.2';
 const POST_MAX = 20000, POST_TOP = 30000;   // сколько знаков её поста видит Летописец: обычно и самое большее
 const ID = 'brain';
 const TITLE = '🧠 Мозг';
