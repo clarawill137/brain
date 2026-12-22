@@ -173,3 +173,12 @@ test('комбинации: близкого нет рядом — голод п
     assert.match(far.t, /кого нет рядом/);
     assert.ok(!/коснуться|сесть рядом/.test(far.t));
 });
+
+test('0.19: редкий покой и «настороже» в одной строке не бывают — даже если пугали полсуток назад', () => {
+    const s = P.fresh(P.defaultTemper()); D.healDrives(s);
+    Object.assign(s.dr, { safe: 97, bond: 100, free: 80, need: 80, quiet: 99, novel: 60 }); s.drf = { safe: 0.88 }; s.will = 100; s.strain = 0;
+    const calm = D.combos({ s, dom: { id: 'tender', step: 3 } }).map(c => c.id);
+    assert.ok(calm.includes('rest') && !calm.includes('guard'), calm.join());
+    const scared = D.combos({ s, dom: { id: 'fear', step: 2 } }).map(c => c.id);
+    assert.ok(scared.includes('guard') && !scared.includes('rest'), scared.join());
+});

@@ -105,6 +105,7 @@ export function hungriest(s) {
 // ───────────── комбинации: что выходит на пересечении ─────────────
 
 const NEG = ['fear', 'anger', 'shame', 'low'];
+const TENSE = new Set(['guard', 'control', 'starve', 'cling', 'ache', 'chafe', 'peopled', 'useless', 'bored']);
 
 /**
  * Комбо-состояния сейчас, от самого сильного: [{ id, w, t }]. v: { s (с dr, will, strain), dom, worry, apart,
@@ -212,5 +213,8 @@ export function combos(v) {
     if (v.stuck) add('loop', 0.5, 'мысли ходят по кругу: возвращается к тому же, даже когда разговор давно ушёл');
     // редкий покой — когда всё сошлось
     if (dr.safe >= 85 && dr.bond >= 75 && !neg && s.strain < 25 && !v.jeal && !v.role && !v.hung) add('rest', 0.6, own('quiet', 'редкий покой: плечи опущены, спина не к стене, смеётся легче обычного'));
-    return out.sort((a, b) => b.w - a.w);
+    // 0.19: покой и настороженность разом не бывают. «Настороже» живёт ещё полсуток после испуга, а голод по безопасности
+    // давно сыт — и модель читала в одной строке «спиной к стене, вздрагивает» и «спина не к стене, плечи опущены»
+    const calm = out.some(c => c.id === 'rest') ? out.filter(c => !TENSE.has(c.id)) : out;
+    return calm.sort((a, b) => b.w - a.w);
 }

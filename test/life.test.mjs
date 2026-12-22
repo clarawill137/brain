@@ -477,9 +477,17 @@ test('0.3: «Языки» — срывается на свой язык по п�
     assert.equal(brain.tongue(B), 'злость');
     await fresh(1900);
     const i = post(B);
-    st.trig[i] = [{ who: B, t: 'Русские кодовые слова', coped: true, lvl: 2 }];
+    st.trig[i] = [{ who: B, t: 'Русские кодовые слова', coped: false, lvl: 2 }];
     mod.afterPost(i, { psy: [] }, chat[i]);
     assert.equal(brain.tongue(B), 'триггер');
+    // 0.19: вздрогнул и сам справился — на русский не срывается; совсем сильное — срывается, даже если удержался
+    for (const [n, lvl, want] of [[1950, 1, ''], [1960, 2, ''], [1970, 3, 'триггер']]) {
+        await fresh(n); next([]); next([]);
+        const k = post(B);
+        st.trig[k] = [{ who: B, t: 'Холод и крио', coped: true, lvl }];
+        mod.afterPost(k, { psy: [] }, chat[k]);
+        assert.equal(brain.tongue(B), want, `ступень ${lvl}`);
+    }
 });
 
 test('0.3: лицо на аватарке — мозг подсказывает, если человек не держал маску', async () => {
@@ -2056,6 +2064,7 @@ test('0.14: троп со сторонами — в заметку идут сл
     st.md.brain.circle = []; st.md.brain.circleAuto = false; st.pins = {}; st.md.brain.circlePins = [];
     st.md.brain.pairs = [{ a: 'Хеди', b: 'Баки', id: 'erased', rom: 'no', lead: 'b' }];
     setStyle('guard');
+    st.rel['баки>хеди'] = { trust: 40, closeness: 30, love: 20 };   // только познакомились
     await fresh(14500);
     let rows = three();
     assert.equal(count(rows, /с Хеди — помнит всё, что между ними было, а в ответ — чистый лист/), 1, rows.join('\n'));
@@ -2069,6 +2078,14 @@ test('0.14: троп со сторонами — в заметку идут сл
     assert.equal(st.md.brain.pairs[0].lead, undefined);
     rows = three();
     assert.equal(count(rows, /с Хеди — один помнит всё, что между ними было, другой не помнит ничего/), 1);
+    // 0.19: сблизились и признались — «почти незнакомый» и «вслух этого нет» больше не говорим
+    change({ bin: 'lead', who: B, to: 'Хеди Барлоу' }, 'a', { tagName: 'SELECT' });
+    Object.assign(st.md.brain.pairs[0], { rom: 'hint', by: 'ai' }); delete st.md.brain.pairs[0].hand;
+    st.rel['баки>хеди'] = { trust: 80, closeness: 90, love: 95 }; await fresh(14600);
+    rows = three();
+    assert.equal(count(rows, /с Хеди — знает только то, что было с их встречи/), 1, rows.join('\n'));
+    assert.ok(!/почти незнакомый/.test(rows.join('\n')));
+    delete st.rel['баки>хеди'];
     // сменили троп на тот, где сторон нет, — «кто первый» уходит вместе с ним
     change({ bin: 'lead', who: B, to: 'Хеди Барлоу' }, 'b', { tagName: 'SELECT' });
     change({ bin: 'tr', who: B, to: 'Хеди Барлоу' }, 'comrades', { tagName: 'SELECT' });

@@ -11,11 +11,11 @@ import { DRIVE_NAME, DRIVE_ICON, BAND_NAME, freshDrives, healDrives, driveHit, d
 import { hints } from './core/hints.js';
 import { SOFT, tie, pairStats, lens, haven, afterHurt, stayStyle, grudgeDecay } from './core/bonds.js';
 import { SPANS, SAND_MAX, sandNew, sandOther, sandView, sandInner, sandSeen, sandApply, sandPush, sandEdit, sandSet, sandScript } from './core/sandbox.js';
-import { STYLES, STYLE_IDS, styleId, styleLine, STYLE_EASE, STYLE_OBJECT, statusHabit, statusFlip, TROPES, TROPE_IDS, ROM_NAME, tropeMul, ownSide, sideOf, tropeText, pairLine, wedNorm, wedSpan, wedDay, kidNorm, kidSpan, rejectOf, SPINE_KEYS, SPINE_NAME, hasSpine, spineLine } from './core/attach.js';
+import { STYLES, STYLE_IDS, styleId, styleLine, STYLE_EASE, STYLE_OBJECT, statusHabit, statusFlip, TROPES, TROPE_IDS, ROM_NAME, tropeMul, ownSide, sideOf, tropeText, pairNow, pairLine, wedNorm, wedSpan, wedDay, kidNorm, kidSpan, rejectOf, SPINE_KEYS, SPINE_NAME, hasSpine, spineLine } from './core/attach.js';
 import { STAGE_NAME, stageOf, tolOf, drink, sober, boozeNow, DRUNK, HUNG, SEEN, SEEN_HUNG, playerTips } from './core/booze.js';
 import { KINDS, KIND_NAME as CHEM_NAME, KIND_ICON as CHEM_ICON, STAGE as CHEM_STAGE, AFTER as CHEM_AFTER, stageOf as chemStage, chemTol, take, wear, chemStages, chemNow, chemLines, seenLines, chemTips } from './core/chem.js';
 
-const VERSION = '0.18.3';
+const VERSION = '0.19.0';
 const POST_MAX = 20000, POST_TOP = 30000;   // сколько знаков её поста видит Летописец: обычно и самое большее
 const ID = 'brain';
 const TITLE = '🧠 Мозг';
@@ -924,7 +924,9 @@ function afterPost(i, j, msg) {
             const lv = Math.round(P.clamp(e.lvl, 1, 3));
             trigHits = P.mergeHits(trigHits, e.coped ? { threat: Math.max(1, lv - 1) } : { threat: lv, bound: Math.max(1, lv - 1) });
             trigWhy = trigWhy || `триггер: ${str(e.t, 60)}`;
-            s.lastTrig = i;
+            // 0.19: вздрогнул и сам справился — не повод плохо спать; а на русский срывается, только если не справился (или совсем сильное)
+            if (!e.coped || lv >= 2) s.lastTrig = i;
+            if (!e.coped || lv >= 3) s.lastSlip = i;
         }
         // выпил в этом посте — считается сразу, а играть начнёт со следующего ответа
         const dn = mech('booze') ? Math.max(0, ...mineRows.map(r => Math.round(P.clamp(r.drink, 0, 3)))) : 0;
@@ -1163,6 +1165,13 @@ function tropeWith(who, v, here = present()) {
     const hot = all.find(b => (s.hurtBy && A.sameName(s.hurtBy.to, b.to)) || (num(s.jeal) >= 25 && A.sameName(s.jealTo, b.to)));
     return hot || all[0];
 }
+/** Пара глазами who — какая она сейчас: сблизились, признались (расклад ИИ сам за историей не ходит). */
+function pairLive(pr, who, to) {
+    const r = safe(() => relTo(who, to), null);
+    const near = !!r && (num(r.love) >= 70 || num(r.closeness) >= 65);
+    const said = pr?.rom === 'hint' && safe(() => (A.senses?.steps?.(who, to)?.themes || []).some(t => /призна[нл]|люблю|любв/i.test(t)), false);
+    return pairNow(pr, { near, said });
+}
 /** Час истории (0…23) или -1, если Life его не знает. */
 function hourNow() {
     const tm = String(A.worldState()?.timestamp?.story_time || '').match(/(\d{1,2})[:.](\d{2})/);
@@ -1198,7 +1207,7 @@ function depthBits(who, v, press, choosing, hard) {
     // «хочу» растёт из убеждения о себе: шатается — начинает видеть, что ему нужно; сломалось — может выбрать «нужно»
     const seeing = s.belBroke && lastI - s.belBroke.mes <= 40 ? 2 : t.beliefs.some(b => { const hp = P.beliefHp(s, b.id); return hp > 0 && hp <= 40; }) ? 1 : 0;
     const tone = toneOf(v);
-    const trope = (dark) => (pair ? pairLine(pair.pr, short(pair.to), { dark, tone, side: sideOf(pair.pr, who, A.sameName), today: isoToday(), style }) : '');
+    const trope = (dark) => (pair ? pairLine(pairLive(pair.pr, who, pair.to), short(pair.to), { dark, tone, side: sideOf(pair.pr, who, A.sameName), today: isoToday(), style }) : '');
     if (press) {
         // один блок, не оба: на развилке и когда прижало всерьёз важнее стержень, иначе — троп с его тёмной стороной
         const spine = sp && (choosing || hard) ? spineLine(sp, choosing ? 'choice' : 'press', seeing) : '';
@@ -1314,7 +1323,7 @@ function prompt(type) {
 function tongueOf(who) {
     const v = view(who);
     if (v.s.brk) return 'срыв';
-    if (v.s.lastTrig != null && A.chatArr().length - 1 - v.s.lastTrig <= 2) return 'триггер';
+    if (v.s.lastSlip != null && A.chatArr().length - 1 - v.s.lastSlip <= 2) return 'триггер';
     const d = v.dom;
     if (d.id === 'anger' && d.step >= 2) return 'злость';
     if (d.id === 'fear' && d.step >= 3) return 'страх';
@@ -1481,7 +1490,7 @@ async function sandWho(name, other) {
     const pr = mech('style') ? pairOf(name, other) : null;
     const bits = [
         style ? `привязывается так: ${STYLES[style].name} — ${STYLES[style].how}` : '',
-        pr ? pairLine(pr, short(other), { side: sideOf(pr, name, A.sameName), today: isoToday(), style }) : '',
+        pr ? pairLine(pairLive(pr, name, other), short(other), { side: sideOf(pr, name, A.sameName), today: isoToday(), style }) : '',
         mech('spine') && hasSpine(t.spine) ? spineLine(t.spine, 'calm') : '',
     ].filter(Boolean);
     return `${src}${bits.length ? `\n\nПостоянное в нём: ${bits.join('; ')}.` : ''}`;

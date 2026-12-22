@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as P from '../core/psyche.js';
-import { STYLES, STYLE_IDS, styleId, styleLine, STYLE_EASE, STYLE_OBJECT, statusHabit, statusFlip, TROPES, TROPE_IDS, tropeLine, tropeMul, ownSide, sideOf, tropeText, pairLine, wedNorm, wedSpan, wedDay, wedLine, kidNorm, kidSpan, kidLine, rejectOf, normSpine, hasSpine, spineLine } from '../core/attach.js';
+import { STYLES, STYLE_IDS, styleId, styleLine, STYLE_EASE, STYLE_OBJECT, statusHabit, statusFlip, TROPES, TROPE_IDS, tropeLine, tropeMul, ownSide, sideOf, tropeText, pairNow, pairLine, wedNorm, wedSpan, wedDay, wedLine, kidNorm, kidSpan, kidLine, rejectOf, normSpine, hasSpine, spineLine } from '../core/attach.js';
 import { tie, pairStats, lens, afterHurt } from '../core/bonds.js';
 import { combos } from '../core/drives.js';
 import { hints } from '../core/hints.js';
@@ -490,4 +490,16 @@ test('0.16: дети — у каждого способа свой родите�
 test('0.18.1: «сторож» молчит о чувствах вслух, а не вообще', () => {
     for (const k of ['how', 'kind', 'near']) assert.ok(!/(?<!вслух )о чувствах молчит|(?<!вслух )молчит о чувствах/.test(STYLES.guard[k]), STYLES.guard[k]);
     assert.ok(!/молчит/.test(STYLES.guard.near), 'рядом со своим — про дело и охрану; сколько он говорит, решают карточка и лорбук');
+});
+
+test('0.19: пара — какая сейчас: сблизились — не «почти незнакомый», признались — не «вслух этого нет»', () => {
+    const p = { a: 'А', b: 'Б', id: 'erased', rom: 'hint', lead: 'a', by: 'ai' };
+    const line = (q, o = {}) => pairLine(q, 'Аня', { side: 'other', tone: 'soft', ...o });
+    assert.match(line(p), /почти незнакомый/); assert.match(line(p), /вслух этого нет/);
+    const now = line(pairNow(p, { near: true, said: true }));
+    assert.match(now, /свой человек/); assert.ok(!/почти незнакомый|вслух этого нет/.test(now)); assert.match(now, /это любовь/);
+    assert.match(pairLine(pairNow(p, { near: true }), 'Боб', { side: 'lead' }), /молчать о том, что знает, труднее/);
+    assert.equal(p.rom, 'hint'); assert.equal(p.near, undefined);
+    assert.equal(pairNow({ ...p, hand: true }, { said: true }).rom, 'hint');
+    const kin = { a: 'А', b: 'Б', id: 'kin', rom: 'no' }; assert.equal(pairNow(kin, { near: true, said: true }), kin);
 });

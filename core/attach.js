@@ -360,6 +360,20 @@ export const TROPES = {
                 dark: 'чужое знание о себе настораживает: откуда, зачем, кто прислал; узнавание без памяти злит',
             },
         },
+        // 0.19: сблизились заново (любовь или близость в Life уже высоко) — «почти незнакомый» больше неправда
+        near: {
+            lead: {
+                dyn: 'помнит то, чего с той стороны не помнят или ещё не прожили; близость уже есть, настоящая, — и с каждым днём молчать о том, что знает, труднее',
+                soft: 'можно просто быть рядом: сейчас есть и настоящее, не только память',
+                dark: 'правда, которую ещё не сказали, стоит между ними: чем ближе, тем страшнее за неё ответить',
+            },
+            other: {
+                dyn: 'знает только то, что было с их встречи, — и этого уже хватило: свой человек; что о нём там знают больше, чем он рассказывал, замечает и пока не требует объяснений',
+                play: 'шутится легко, как будто так было всегда',
+                soft: 'рядом спокойно, и объяснять это уже не нужно',
+                dark: 'то, чего недоговаривают, задевает сильнее, чем раньше: теперь есть что терять',
+            },
+        },
     },
     anchor: {
         name: 'якорь и шторм',
@@ -442,14 +456,26 @@ export function sideOf(p, who, same = (x, y) => x === y) {
     return same(p.lead === 'a' ? p.a : p.b, who) ? 'lead' : 'other';
 }
 /** Слова тропа для стороны side: свои, а чего нет — общие. */
-export function tropeText(id, key, side = '') {
+export function tropeText(id, key, side = '', near = false) {
     const T = TROPES[id];
-    return T ? String((side && T.sides?.[side]?.[key]) || T[key] || '') : '';
+    return T ? String((near && side && T.near?.[side]?.[key]) || (side && T.sides?.[side]?.[key]) || T[key] || '') : '';
+}
+/**
+ * Пара — какая она сейчас. Расклад ИИ ставит однажды, а история идёт: признались вслух — «вслух этого нет» уже
+ * неправда; сблизились — «почти незнакомый» тоже. Расставленное руками про роман не трогаем.
+ * near — близость или любовь в Life уже высоко; said — признание прожито (лестницы «Прожитого»).
+ */
+export function pairNow(p, { near = false, said = false } = {}) {
+    if (!p) return p;
+    const o = {};
+    if (said && !p.hand && p.rom === 'hint') o.rom = 'yes';
+    if (near && TROPES[p.id]?.near) o.near = true;
+    return Object.keys(o).length ? { ...p, ...o } : p;
 }
 export function tropeLine(p, name, dark = false, tone = '', side = '') {
     const T = TROPES[p?.id];
     if (!T) return '';
-    const pick = (k) => tropeText(p.id, k, side);
+    const pick = (k) => tropeText(p.id, k, side, !!p.near);
     const now = !dark && tone === 'play' ? pick('play') : !dark && tone === 'soft' ? pick('soft') : '';
     const rom = (!dark && tone === 'soft' ? ROM_SOFT : ROM)[p.rom] || '';
     return `с ${name} — ${pick('dyn')}${now ? `; сейчас — ${now}` : ''}${rom ? `; ${rom}` : ''}${dark ? `; под давлением вылезает другое: ${pick('dark')}` : ''}`;
