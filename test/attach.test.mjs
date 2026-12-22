@@ -486,3 +486,8 @@ test('0.16: дети — у каждого способа свой родите�
     assert.equal(pairLine(q, 'Б', { today: T, style: 'guard' }), `${tropeLine(q, 'Б')}; женаты 3 дня — это ещё новое, и «мы» звучит непривычно; ждут ребёнка`);
     assert.equal(pairLine({ a: 'А', b: 'Б', id: '', rom: 'no', kid: '2018' }, 'Б', { today: T, style: 'secure' }), `с Б — растят ребёнка (6 лет); ${STYLES.secure.kid}`);
 });
+
+test('0.18.1: «сторож» молчит о чувствах вслух, а не вообще', () => {
+    for (const k of ['how', 'kind', 'near']) assert.ok(!/(?<!вслух )о чувствах молчит|(?<!вслух )молчит о чувствах/.test(STYLES.guard[k]), STYLES.guard[k]);
+    assert.match(STYLES.guard.near, /говорит меньше, чем носит в себе/);
+});

@@ -2425,9 +2425,3 @@ test('0.18.1: чувствительность и выдержка из гото
     Object.assign(st.ext.brain.prof, JSON.parse(was));
     await brain.cast(true);
 });
-
-test('0.18.1: «сторож» молчит о чувствах вслух, а не вообще', async () => {
-    const { STYLES } = await import('../core/attach.js');
-    for (const k of ['how', 'kind', 'near']) assert.ok(!/(?<!вслух )о чувствах молчит|(?<!вслух )молчит о чувствах/.test(STYLES.guard[k]), STYLES.guard[k]);
-    assert.match(STYLES.guard.near, /говорит меньше, чем носит в себе/);
-});
